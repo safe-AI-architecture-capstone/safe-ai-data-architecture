@@ -1,0 +1,4 @@
+.env
+pgdata/
+postgres-data/
+pgadmin/pgadmin_pass
