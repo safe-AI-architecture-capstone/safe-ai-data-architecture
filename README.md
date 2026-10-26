@@ -175,3 +175,136 @@ Ensure Docker Desktop is running before restarting the containers.
 This database setup uses [Pagila by devrimgunduz](https://github.com/devrimgunduz/pagila).
 
 The original license is included in [`pagila/LICENSE.txt`](pagila/LICENSE.txt).
+
+## Gradio Chatbot Setup Instructions (Windows)
+
+The Mockbuster Gradio chatbot provides a web-based interface for interacting with the AI reporting assistant. Currently, the chatbot uses placeholder responses. Azure OpenAI integration, PostgreSQL reporting, and role-based authentication will be implemented later.
+
+Each team member can run the chatbot locally using Python and the dependencies listed in `requirements.txt`.
+
+### 1. Install Python and Visual Studio Code
+
+Install the following software if it is not already available:
+
+- [Python](https://www.python.org/downloads/)
+- [Visual Studio Code](https://code.visualstudio.com/)
+
+During Python installation, enable **Add Python to PATH** if the option is available.
+
+Open PowerShell and verify Python is installed:
+
+```powershell
+py --version
+```
+
+The command should display the installed Python version. Python 3.13.2 was used during initial development.
+
+### 2. Get the latest repository changes
+
+In GitHub Desktop:
+
+1. Open the `safe-ai-data-architecture` repository.
+2. Select **Fetch origin**.
+3. If new changes are available, select **Pull origin**.
+4. Select **Repository → Open in Visual Studio Code**.
+
+If the repository has not been cloned, follow the instructions in **Windows Setup Instructions → 2. Clone the team repository**.
+
+### 3. Open PowerShell in the repository folder
+
+In VS Code, select **Terminal → New Terminal**.
+
+Ensure the terminal is open in the root `safe-ai-data-architecture` folder, where `requirements.txt` is located.
+
+### 4. Create a Python virtual environment
+
+Run:
+
+```powershell
+py -m venv .venv
+```
+
+This creates a local Python virtual environment in the `.venv` folder.
+
+Each team member must create their own virtual environment. The `.venv` folder is not included in GitHub.
+
+**Note:** Activating the virtual environment is optional. The following commands use its Python executable directly to avoid Windows PowerShell execution-policy restrictions.
+
+### 5. Install the required Python packages
+
+Run:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+This installs Gradio and the other packages specified in `requirements.txt`.
+
+The first installation may take several minutes.
+
+Verify that Gradio installed successfully:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip show gradio
+```
+
+The output should display the installed Gradio version and package information.
+
+### 6. Launch the Mockbuster chatbot
+
+From the repository's root folder, run:
+
+```powershell
+.\.venv\Scripts\python.exe front_end/chatbot/app.py
+```
+
+Wait for the terminal to display:
+
+```text
+Running on local URL: http://127.0.0.1:7860
+```
+
+The chatbot may open automatically in the default browser.
+
+### 7. Open the chatbot in a web browser
+
+Visit:
+
+http://127.0.0.1:7860
+
+The **Mockbuster AI Reporting Assistant** interface should appear.
+
+Users can enter messages and select example reporting questions.
+
+Currently, the chatbot returns placeholder responses. It does not yet connect to Azure OpenAI or retrieve information from PostgreSQL.
+
+### 8. Stop and restart the chatbot
+
+To stop the chatbot, return to the VS Code terminal and press **Ctrl + C**.
+
+To restart it, run:
+
+```powershell
+.\.venv\Scripts\python.exe front_end/chatbot/app.py
+```
+
+Closing the browser tab does not automatically stop the Gradio server.
+
+## Gradio Chatbot Important Notes
+
+- Each teammate runs an independent local instance of the chatbot.
+- Python and the required packages must be installed locally before running the application.
+- The `requirements.txt` file specifies the Python dependencies needed to reproduce the development environment.
+- The `.venv` folder must remain local and should not be committed to GitHub.
+- Changes to `app.py` or `custom.css` should be committed and pushed so teammates can pull the latest version.
+- The chatbot currently uses placeholder responses and does not require Azure OpenAI credentials.
+- The chatbot is not yet connected to the Mockbuster login page or FastAPI authentication system.
+- The Gradio server must remain running for the chatbot to be accessible through the browser.
+
+**Do not commit virtual environments, API keys, passwords, or `.env` files to GitHub.**
+
+## Gradio Attribution
+
+The chatbot interface is developed using [Gradio](https://www.gradio.app/), an open-source Python framework for building machine learning and AI web applications.
+
+For additional information, see the [Gradio documentation](https://www.gradio.app/docs).

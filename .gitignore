@@ -2,3 +2,5 @@
 pgdata/
 postgres-data/
 pgadmin/pgadmin_pass
+.venv/
+__pycache__/
