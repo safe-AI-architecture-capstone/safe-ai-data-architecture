@@ -1,6 +1,22 @@
+# Environment variables and API keys
 .env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# PostgreSQL persistent data
 pgdata/
 postgres-data/
+
+# pgAdmin credentials and local data
 pgadmin/pgadmin_pass
-.venv/
-__pycache__/
+
+# Logs
+*.log

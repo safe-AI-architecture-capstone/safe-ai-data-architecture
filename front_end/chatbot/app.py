@@ -1,18 +1,50 @@
+
 from pathlib import Path
 import gradio as gr
+import requests
 
 BASE_DIR = Path(__file__).resolve().parent
 
+# FastAPI backend running locally
+API_URL = "http://127.0.0.1:8000/chat"
+
+
 def respond(message, history):
-    return (
-        f"You asked: {message}\n\n"
-        "Welcome to Mockbuster AI! "
-        "The Azure OpenAI connection will be added later."
-    )
+    try:
+        # Send the user's message to FastAPI
+        response = requests.post(
+            API_URL,
+            json={"message": message},
+            timeout=60
+        )
+
+        # Raise an error for failed requests
+        response.raise_for_status()
+
+        # Get the AI-generated response
+        data = response.json()
+
+        return data["response"]
+
+    except requests.exceptions.ConnectionError:
+        return (
+            "Unable to connect to the Mockbuster backend. "
+            "Please make sure FastAPI is running."
+        )
+
+    except requests.exceptions.Timeout:
+        return "The AI request timed out. Please try again."
+
+    except requests.exceptions.RequestException as e:
+        print(f"API error: {e}")
+        return "An error occurred while contacting the AI."
+
+    except (KeyError, ValueError):
+        return "The backend returned an unexpected response."
+
 
 with gr.Blocks(
     title="Mockbuster AI",
-    css_paths=str(BASE_DIR / "custom.css")
 ) as demo:
 
     gr.Markdown(
@@ -38,9 +70,11 @@ with gr.Blocks(
         ]
     )
 
+
 if __name__ == "__main__":
     demo.launch(
         server_name="127.0.0.1",
         server_port=7860,
-        inbrowser=True
+        inbrowser=True,
+        css_paths=str(BASE_DIR / "custom.css")
     )
