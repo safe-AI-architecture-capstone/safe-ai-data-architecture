@@ -1,0 +1,19 @@
+:root {
+    --mockbuster-blue: #003DA5;
+    --mockbuster-yellow: #FFC72C;
+}
+
+.gradio-container {
+    max-width: 1100px !important;
+    margin: auto !important;
+}
+
+.gradio-container h1 {
+    color: var(--mockbuster-blue);
+}
+
+.gradio-container button.primary {
+    background: var(--mockbuster-blue) !important;
+    border-color: var(--mockbuster-blue) !important;
+    color: white !important;
+}
