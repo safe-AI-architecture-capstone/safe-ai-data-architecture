@@ -1,50 +1,34 @@
 
 from pathlib import Path
 import gradio as gr
-import requests
+
+from backend.chat_service import generate_response
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# FastAPI backend running locally
-API_URL = "http://127.0.0.1:8000/chat"
 
+def respond(message, history, request: gr.Request):
+    # Get the authenticated user from Gradio
+    user = request.username if request else None
 
-def respond(message, history):
+    if not user:
+        return "Authentication required. Please log in."
+
     try:
-        # Send the user's message to FastAPI
-        response = requests.post(
-            API_URL,
-            json={"message": message},
-            timeout=60
-        )
+        # Call the shared Groq service directly
+        return generate_response(message, user)
 
-        # Raise an error for failed requests
-        response.raise_for_status()
-
-        # Get the AI-generated response
-        data = response.json()
-
-        return data["response"]
-
-    except requests.exceptions.ConnectionError:
+    except RuntimeError as e:
+        print(f"Chat error: {e}")
         return (
-            "Unable to connect to the Mockbuster backend. "
-            "Please make sure FastAPI is running."
+            "An error occurred while contacting the AI. "
+            "Please try again."
         )
-
-    except requests.exceptions.Timeout:
-        return "The AI request timed out. Please try again."
-
-    except requests.exceptions.RequestException as e:
-        print(f"API error: {e}")
-        return "An error occurred while contacting the AI."
-
-    except (KeyError, ValueError):
-        return "The backend returned an unexpected response."
 
 
 with gr.Blocks(
     title="Mockbuster AI",
+    css_paths=str(BASE_DIR / "custom.css")
 ) as demo:
 
     gr.Markdown(
@@ -68,13 +52,4 @@ with gr.Blocks(
             "What are our most rented movies?",
             "Show total revenue by month."
         ]
-    )
-
-
-if __name__ == "__main__":
-    demo.launch(
-        server_name="127.0.0.1",
-        server_port=7860,
-        inbrowser=True,
-        css_paths=str(BASE_DIR / "custom.css")
     )
