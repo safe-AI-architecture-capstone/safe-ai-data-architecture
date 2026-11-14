@@ -1,29 +1,43 @@
 
 from pathlib import Path
-import gradio as gr
 
-from backend.chat_service import generate_response
+import gradio as gr
+import requests
 
 BASE_DIR = Path(__file__).resolve().parent
 
+API_URL = "http://127.0.0.1:8000/chat"
+
 
 def respond(message, history, request: gr.Request):
-    # Get the authenticated user from Gradio
-    user = request.username if request else None
+    # Forward the browser's authenticated session cookie
+    # to the existing FastAPI /chat endpoint.
+    cookies = {}
 
-    if not user:
-        return "Authentication required. Please log in."
+    if request and request.cookies:
+        cookies = dict(request.cookies)
 
     try:
-        # Call the shared Groq service directly
-        return generate_response(message, user)
-
-    except RuntimeError as e:
-        print(f"Chat error: {e}")
-        return (
-            "An error occurred while contacting the AI. "
-            "Please try again."
+        response = requests.post(
+            API_URL,
+            json={"message": message},
+            cookies=cookies,
+            timeout=60
         )
+
+        if response.status_code == 401:
+            return "Your session has expired. Please log in again."
+
+        if response.status_code == 403:
+            return "You are not authorized to access this report."
+
+        response.raise_for_status()
+
+        return response.json()["response"]
+
+    except requests.RequestException as e:
+        print(f"Chat API error: {type(e).__name__}")
+        return "Unable to communicate with the Mockbuster backend."
 
 
 with gr.Blocks(

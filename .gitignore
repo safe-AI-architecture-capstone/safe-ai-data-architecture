@@ -1,3 +1,4 @@
+
 # Environment variables and API keys
 .env
 .env.*
@@ -10,6 +11,7 @@ venv/
 # Python cache
 __pycache__/
 *.pyc
+.pytest_cache/
 
 # PostgreSQL persistent data
 pgdata/
@@ -20,3 +22,11 @@ pgadmin/pgadmin_pass
 
 # Logs
 *.log
+
+# IDE and editor files
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db

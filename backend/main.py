@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.chat_service import generate_response
+from backend.reporting import run_report
 
 # Load API key from .env
 load_dotenv(Path(__file__).with_name(".env"))
@@ -95,24 +96,68 @@ def require_login(request: Request):
 
     return user
 
+def require_role(request: Request):
+    require_login(request)
 
+    role = request.session.get("role")
+
+    if role not in {"manager", "employee", "analyst"}:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid or unauthorized role."
+        )
+
+    return role
+
+@app.get("/reports/{report_name}")
+def get_report(
+    report_name: str,
+    role: str = Depends(require_role)
+):
+    try:
+        rows = run_report(role, report_name)
+
+        return {
+            "report": report_name,
+            "role": role,
+            "rows": [list(row) for row in rows]
+        }
+
+    except ValueError:
+        raise HTTPException(
+            status_code=404,
+            detail="Unknown report."
+        )
+
+    except PermissionError:
+        raise HTTPException(
+            status_code=403,
+            detail="Not authorized to access this report."
+        )
 
 
 
 @app.post("/chat")
 def chat(
     data: ChatRequest,
-    user: str = Depends(require_login)
+    user: str = Depends(require_login),
+    role: str = Depends(require_role)
 ):
     try:
-        answer = generate_response(data.message, user)
+        answer = generate_response(
+            data.message,
+            user,
+            role
+        )
+
         return {"response": answer}
 
     except RuntimeError:
         raise HTTPException(
             status_code=502,
-            detail="Unable to get a response from Groq."
+            detail="Unable to process the reporting request."
         )
+
 
 
 
