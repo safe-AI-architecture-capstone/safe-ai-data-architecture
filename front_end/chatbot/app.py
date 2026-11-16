@@ -45,15 +45,23 @@ with gr.Blocks(
     css_paths=str(BASE_DIR / "custom.css")
 ) as demo:
 
-    gr.Markdown(
-        """
-        # 🎬 Mockbuster AI
-        ### Secure Business Reporting Assistant
+    with gr.Row():
+        with gr.Column(scale=5):
+            gr.Markdown(
+                """
+                # 🎬 Mockbuster AI
+                ### Secure Business Reporting Assistant
 
-        Ask questions about rentals, films, customers,
-        and business performance.
-        """
-    )
+                Ask questions about rentals, films, customers,
+                and business performance.
+                """
+            )
+
+        with gr.Column(scale=1, min_width=120):
+            logout_button = gr.Button(
+                "Logout",
+                variant="secondary"
+            )
 
     gr.ChatInterface(
         fn=respond,
@@ -66,4 +74,26 @@ with gr.Blocks(
             "What are our most rented movies?",
             "Show total revenue by month."
         ]
+    )
+
+    logout_button.click(
+        fn=None,
+        js="""
+        async () => {
+            try {
+                const response = await fetch("/logout", {
+                    method: "POST",
+                    credentials: "same-origin"
+                });
+
+                if (response.ok) {
+                    window.location.replace("/");
+                } else {
+                    alert("Logout failed. Please try again.");
+                }
+            } catch (error) {
+                alert("Unable to contact the server.");
+            }
+        }
+        """
     )

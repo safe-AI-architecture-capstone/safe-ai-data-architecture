@@ -10,8 +10,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
+from backend.auth import authenticate_user
 from backend.chat_service import generate_response
 from backend.reporting import run_report
+from backend.request_security import (
+    audit,
+    check_rate_limit,
+    clear_context,
+)
 
 # Load API key from .env
 load_dotenv(Path(__file__).with_name(".env"))
@@ -48,41 +54,78 @@ class LoginRequest(BaseModel):
     email: str
     password: str
 
+class ChatRequest(BaseModel):
+    message: str
+
 
 @app.get("/")
 def login_page():
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
+
 @app.post("/login")
 def login(data: LoginRequest, request: Request):
-    valid_email = os.environ["DEMO_USER_EMAIL"]
-    valid_password = os.environ["DEMO_USER_PASSWORD"]
+    user = authenticate_user(
+        username=data.email,
+        password=data.password
+    )
 
-    if not (
-        secrets.compare_digest(data.email, valid_email)
-        and secrets.compare_digest(data.password, valid_password)
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid credentials"
+    if user is None:
+        # Record failed login attempt
+        audit(
+            "login_failed",
+            reason="invalid_credentials",
         )
 
-    request.session["user"] = data.email
-    request.session["role"] = "manager"
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid username or password."
+        )
 
-    return {"success": True, "role": "manager"}
+    # Clear any previous reporting context
+    old_session_id = request.session.get("session_id")
+    if old_session_id:
+        clear_context(old_session_id)
+
+    request.session.clear()
+    request.session["session_id"] = secrets.token_urlsafe(32)
+
+    request.session["user"] = user["username"]
+    request.session["user_id"] = user["user_id"]
+    request.session["role"] = user["role"]
+
+    # Record successful login
+    audit(
+        "login_success",
+        user=user["username"],
+        role=user["role"],
+    )
+
+    return {
+        "success": True,
+        "role": user["role"]
+    }
+
 
 
 @app.post("/logout")
 def logout(request: Request):
+    session_id = request.session.get("session_id")
+
+    if session_id:
+        clear_context(session_id)
+
+    # Record logout before clearing the session
+    audit(
+        "logout",
+        user=request.session.get("user"),
+        role=request.session.get("role"),
+    )
+
     request.session.clear()
+
     return {"success": True}
-
-
-
-class ChatRequest(BaseModel):
-    message: str
 
 
 def require_login(request: Request):
@@ -109,30 +152,96 @@ def require_role(request: Request):
 
     return role
 
+def enforce_rate_limit(request: Request):
+    require_role(request)
+
+    user_id = request.session.get("user_id")
+    user = request.session.get("user")
+    role = request.session.get("role")
+
+    if user_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required."
+        )
+
+    allowed, retry_after = check_rate_limit(user_id)
+
+    if not allowed:
+        audit(
+            "rate_limit_exceeded",
+            user=user,
+            role=role,
+            endpoint=request.url.path,
+        )
+
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
 @app.get("/reports/{report_name}")
 def get_report(
     report_name: str,
-    role: str = Depends(require_role)
+    request: Request,
+    role: str = Depends(require_role),
+    _rate_limit: None = Depends(enforce_rate_limit),
 ):
+    user = request.session.get("user")
+
     try:
         rows = run_report(role, report_name)
+
+        audit(
+            "report_success",
+            user=user,
+            role=role,
+            report=report_name,
+        )
 
         return {
             "report": report_name,
             "role": role,
-            "rows": [list(row) for row in rows]
+            "rows": [list(row) for row in rows],
         }
 
     except ValueError:
+        audit(
+            "report_denied",
+            user=user,
+            role=role,
+            report=report_name,
+            reason="unknown_report",
+        )
         raise HTTPException(
             status_code=404,
-            detail="Unknown report."
+            detail="Unknown report.",
         )
 
     except PermissionError:
+        audit(
+            "report_denied",
+            user=user,
+            role=role,
+            report=report_name,
+            reason="unauthorized",
+        )
         raise HTTPException(
             status_code=403,
-            detail="Not authorized to access this report."
+            detail="Not authorized to access this report.",
+        )
+
+    except Exception:
+        audit(
+            "report_error",
+            user=user,
+            role=role,
+            report=report_name,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to execute report.",
         )
 
 
@@ -140,19 +249,48 @@ def get_report(
 @app.post("/chat")
 def chat(
     data: ChatRequest,
+    request: Request,
     user: str = Depends(require_login),
-    role: str = Depends(require_role)
+    role: str = Depends(require_role),
+    _rate_limit: None = Depends(enforce_rate_limit),
 ):
     try:
         answer = generate_response(
-            data.message,
-            user,
-            role
+        data.message,
+        user,
+        role,
+        session_id=request.session.get("session_id"),
+)
+
+        audit(
+            "chat_success",
+            user=user,
+            role=role,
+            endpoint="/chat",
         )
 
         return {"response": answer}
 
+    except (ValueError, PermissionError) as exc:
+        audit(
+            "chat_denied",
+            user=user,
+            role=role,
+            reason=type(exc).__name__,
+        )
+
+        raise HTTPException(
+            status_code=400 if isinstance(exc, ValueError) else 403,
+            detail="Invalid or unauthorized reporting request."
+        )
+
     except RuntimeError:
+        audit(
+            "chat_error",
+            user=user,
+            role=role,
+        )
+
         raise HTTPException(
             status_code=502,
             detail="Unable to process the reporting request."
