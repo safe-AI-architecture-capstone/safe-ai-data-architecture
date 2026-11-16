@@ -30,11 +30,6 @@ REPORT_QUERIES = {
         ORDER BY title, store_id
         LIMIT 20
     """,
-    "monthly_rentals": """
-        SELECT month, rental_count
-        FROM public.analyst_monthly_rentals
-        ORDER BY month
-    """,
 }
 
 ALL_ROLES = {"manager", "employee", "analyst"}
@@ -55,6 +50,7 @@ REPORT_PERMISSIONS = {
     "category_films": ALL_ROLES,
     "category_film_count": ALL_ROLES,
     "film_categories": ALL_ROLES,
+    "most_rented_films": ALL_ROLES,
 }
 
 FILM_SORT_OPTIONS = {
@@ -132,6 +128,58 @@ def validate_decimal(value, field):
 
     return amount
 
+def run_most_rented_films(role: str, parameters: dict):
+    check_permission(role, "most_rented_films")
+
+    if not isinstance(parameters, dict):
+        raise ValueError("Parameters must be an object")
+
+    if set(parameters) - {"category", "limit"}:
+        raise ValueError("Unsupported rental ranking parameter")
+
+    limit = parameters.get("limit", 10)
+
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Limit must be between 1 and 100")
+
+    category = parameters.get("category")
+
+    params = []
+
+    if category is not None:
+        category = validate_text(category, "category")
+
+        query = """
+            SELECT film_id, title, category, rental_count
+            FROM public.most_rented_films
+            WHERE LOWER(category) = LOWER(%s)
+        """
+        params.append(category)
+
+    else:
+        query = """
+            SELECT
+                film_id,
+                title,
+                MAX(rental_count) AS rental_count
+            FROM public.most_rented_films
+            GROUP BY film_id, title
+        """
+
+    query += """
+        ORDER BY rental_count DESC, title ASC, film_id ASC
+        LIMIT %s
+        """
+    params.append(limit)
+
+    rows = execute_report(role, query, tuple(params))
+
+    return {
+        "category": category,
+        "rows": rows,
+        "returned_count": len(rows),
+        "limit": limit,
+    }
 
 def build_film_filters(filters):
     """

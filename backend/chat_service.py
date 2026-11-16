@@ -24,6 +24,7 @@ from backend.reporting import (
     run_category_films,
     run_category_film_count,
     run_film_categories,
+    run_most_rented_films,
 )
 
 load_dotenv(Path(__file__).with_name(".env"))
@@ -97,6 +98,13 @@ REPORT_DESCRIPTIONS = {
     "film_categories": (
         "Find categories associated with a specific film. "
         "Accepts exact film title or integer film_id."
+    ),
+    "most_rented_films": (
+        "Rank films by actual rental count, either overall or "
+        "within a specified movie category. "
+        "Accepts optional 'category' and 'limit' parameters. "
+        "Use limit 1 for the single most rented film, "
+        "and default to 10 for top-film lists."
     ),
 }
 
@@ -305,6 +313,34 @@ def format_film_page(results, capability="film_search"):
 
     return "\n".join(lines)
 
+def format_most_rented_films(results):
+    rows = results["rows"]
+    category = results["category"]
+
+    if not rows:
+        return "No matching rented films were found."
+
+    heading = (
+        f"**Most rented {category} films**"
+        if category
+        else "**Most rented films**"
+    )
+
+    lines = [heading, ""]
+
+    for rank, row in enumerate(rows, start=1):
+        if category:
+            film_id, title, _, rental_count = row
+        else:
+            film_id, title, rental_count = row
+
+        lines.append(
+            f"{rank}. **{title}** — {rental_count} rentals"
+        )
+
+    return "\n".join(lines)
+
+
 
 
 def generate_response(
@@ -442,7 +478,21 @@ def generate_response(
                         "from the user's message. Never invent "
                         "category IDs or film IDs. "
                         "Do not select category_films for a "
-                        "question asking only for a count."
+                        "question asking only for a count.\n"
+                        "21. Use most_rented_films whenever the user asks "
+                        "which films have the most rentals, the most rented "
+                        "movies, or rental popularity rankings. "
+                        "Do not use film_search or category_films for "
+                        "rental popularity questions.\n"
+                        "22. For most_rented_films, use {'limit':1} when "
+                        "the user requests the single most rented film. "
+                        "Use {'limit':5} for the top five, or another "
+                        "explicitly requested count between 1 and 100. "
+                        "Default to 10 when no count is specified for "
+                        "a plural ranking request. "
+                        "When a category is specified, include it as "
+                        "{'category':'Action','limit':5}. "
+                        "Never invent a category."
                     ),
                 },
                 {"role": "user", "content": message},
@@ -542,6 +592,9 @@ def generate_response(
         elif capability == "film_categories":
             results = run_film_categories(role, parameters)
 
+        elif capability == "most_rented_films":
+            results = run_most_rented_films(role, parameters)
+
         else:
             if parameters:
                 return (
@@ -555,6 +608,9 @@ def generate_response(
         if capability in {"film_search", "category_films"}:
             if "message" not in results:
                 return format_film_page(results, capability)
+
+        if capability == "most_rented_films":
+            return format_most_rented_films(results)
 
 
         
@@ -600,7 +656,14 @@ def generate_response(
                         "exact total_matches value. "
                         "For film_categories, report only "
                         "the categories associated with that film. "
-                        "Never invent category assignments."
+                        "Never invent category assignments. "
+                        "For most_rented_films, rank the returned films "
+                        "by rental_count from highest to lowest. "
+                        "Include each film title and its exact rental count. "
+                        "If a category was requested, identify that category. "
+                        "Never invent rental counts or rankings. "
+                        "If no films match, clearly state that no results "
+                        "were found."
                     ),
                 },
                 {
