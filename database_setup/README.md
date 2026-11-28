@@ -527,6 +527,54 @@ http://127.0.0.1:8000
 
 Log in using an authorized application account and verify that normal reporting operations remain functional.
 
+## Logging and Auditability
+
+Mockbuster AI implements structured audit logging to monitor reporting activity, security violations, and operational failures.
+
+### Logged Activity
+
+- Successful and failed authentication attempts
+- User logout
+- Selected reporting capabilities
+- Successful and denied reporting requests
+- Suspicious user activity
+- Pagination requests
+- Database errors
+- Rate limit violations
+- Concurrency limit violations
+
+### Suspicious Activity Monitoring
+
+The application identifies potentially unsafe requests involving schema exploration, prompt injection, unauthorized database modification, credential discovery, and access control bypass.
+
+Detection is pattern-based and supplements existing authorization controls.
+
+### Audit Log Configuration
+
+| Setting | Value |
+|---|---|
+| Location | `backend/logs/audit.jsonl` |
+| Format | JSONL |
+| Maximum file size | 5 MiB |
+| Backup files | 5 |
+| Timestamp | UTC |
+
+Audit logs are automatically created by the application and excluded from Git version control.
+
+### Viewing Audit Logs
+
+From the repository root in PowerShell:
+
+```powershell
+Get-Content .\backend\logs\audit.jsonl -Tail 35 |
+ForEach-Object { $_ | ConvertFrom-Json } |
+Format-Table event, user, role, capability, reason, outcome -AutoSize
+```
+
+No additional dependencies or database migrations are required for the logging enhancements.
+
+The current implementation uses local, rotating audit files and is intended for a single-instance proof-of-concept deployment.
+
 ## Security and maintenance notes
 
 - The AI must select **predefined, parameterized reporting queries**; it must not generate or execute arbitrary SQL.

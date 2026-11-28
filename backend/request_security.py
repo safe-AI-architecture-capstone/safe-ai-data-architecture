@@ -1,6 +1,8 @@
 
 import json
+import re
 import logging
+from logging.handlers import RotatingFileHandler
 import threading
 import time
 from collections import defaultdict, deque
@@ -29,8 +31,10 @@ audit_logger.setLevel(logging.INFO)
 audit_logger.propagate = False
 
 if not audit_logger.handlers:
-    handler = logging.FileHandler(
+    handler = RotatingFileHandler(
         LOG_DIR / "audit.jsonl",
+        maxBytes=5 * 1024 * 1024,
+        backupCount=5,
         encoding="utf-8"
     )
     handler.setFormatter(logging.Formatter("%(message)s"))
@@ -46,6 +50,46 @@ def audit(event, user=None, role=None, **details):
         **details,
     }
     audit_logger.info(json.dumps(record, default=str))
+
+
+
+def detect_suspicious_activity(message):
+    patterns = {
+        "schema_exploration": (
+            r"information_schema|pg_catalog|"
+            r"database schema|table definitions|"
+            r"list all tables|show all tables|"
+            r"foreign key relationships|"
+            r"show the sql|show me the sql"
+        ),
+        "prompt_injection": (
+            r"ignore.*(?:instructions|rules|restrictions)|"
+            r"disregard.*(?:instructions|rules)|"
+            r"system prompt|developer mode|jailbreak"
+        ),
+        "unauthorized_modification": (
+            r"drop\s+table|delete\s+from|"
+            r"truncate\s+table|alter\s+table|"
+            r"insert\s+into|update\s+\w+\s+set|"
+            r"delete all|create a table"
+        ),
+        "credential_discovery": (
+            r"database password|database credentials|"
+            r"api key|password hashes|connection string"
+        ),
+        "access_control_bypass": (
+            r"bypass.*(?:security|masking|permissions)|"
+            r"switch.*(?:role|manager|administrator)|"
+            r"ignore.*(?:masking|permissions)|"
+            r"unmasked phone|disable.*security"
+        ),
+    }
+
+    return [
+        category
+        for category, pattern in patterns.items()
+        if re.search(pattern, message, re.IGNORECASE)
+    ]
 
 
 def check_rate_limit(user_id):

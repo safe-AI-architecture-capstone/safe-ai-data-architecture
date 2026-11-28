@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import psycopg
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -9,6 +10,8 @@ from groq import Groq
 from backend.request_security import (
     get_context,
     save_context,
+    audit,
+    detect_suspicious_activity,
 )
 
 from backend.reporting import (
@@ -207,7 +210,14 @@ def get_pagination_action(message: str):
     return None, None
 
 
-def handle_pagination(action, count, session_id, role):
+def handle_pagination(action, count, session_id, role, user=None):
+    audit(
+        "pagination_requested",
+        user=user,
+        role=role,
+        action=action,
+    )
+
     if not session_id:
         return (
             "Your reporting session is unavailable. "
@@ -263,6 +273,15 @@ def handle_pagination(action, count, session_id, role):
         results = run_film_search(role, saved)
     else:
         results = run_category_films(role, saved)
+
+    audit(
+        "pagination_success",
+        user=user,
+        role=role,
+        capability=capability,
+        action=action,
+        outcome="success",
+    )
 
     if not results["rows"]:
         return "There are no more matching films to display."
@@ -387,6 +406,17 @@ def generate_response(
     if not isinstance(message, str) or not 1 <= len(message.strip()) <= 2000:
         raise ValueError("Invalid message length.")
 
+    suspicious_categories = detect_suspicious_activity(message)
+
+    if suspicious_categories:
+        audit(
+            "suspicious_activity",
+            user=user,
+            role=role,
+            categories=suspicious_categories,
+            outcome="detected",
+        )
+
     # Check whether the user is requesting another page
     action, count = get_pagination_action(message)
 
@@ -396,6 +426,7 @@ def generate_response(
             count,
             session_id,
             role,
+            user=user,
         )
 
     # Continue with normal Groq reporting classification
@@ -576,12 +607,27 @@ def generate_response(
             raise ValueError("Invalid parameters")
 
         if capability not in available_reports:
+            audit(
+                "chat_report_denied",
+                user=user,
+                role=role,
+                reason="unsupported_or_unauthorized_capability",
+                outcome="denied",
+            )
             return (
                 "I cannot answer that question using "
                 "the reporting capabilities available "
                 "to your account."
             )
 
+
+        audit(
+            "chat_capability_selected",
+            user=user,
+            role=role,
+            capability=capability,
+            outcome="selected",
+        )
 
         if capability == "film_search":
             results = run_film_search(role, parameters)
@@ -645,6 +691,14 @@ def generate_response(
 
         else:
             if parameters:
+                audit(
+                    "chat_report_denied",
+                    user=user,
+                    role=role,
+                    capability=capability,
+                    reason="unsupported_parameters",
+                    outcome="denied",
+                )
                 return (
                     "This report does not support "
                     "additional filters yet."
@@ -652,6 +706,14 @@ def generate_response(
 
             results = run_report(role, capability)
 
+
+        audit(
+            "chat_report_success",
+            user=user,
+            role=role,
+            capability=capability,
+            outcome="success",
+        )
 
         if capability in {"film_search", "category_films"}:
             if "message" not in results:
@@ -741,10 +803,33 @@ def generate_response(
     except (ValueError, PermissionError):
         raise
 
+    except psycopg.Error as e:
+        if isinstance(e, psycopg.errors.QueryCanceled):
+            reason = "query_canceled"
+        elif isinstance(e, psycopg.errors.LockNotAvailable):
+            reason = "lock_unavailable"
+        elif isinstance(e, psycopg.OperationalError):
+            reason = "database_operational_error"
+        else:
+            reason = "database_error"
+
+        audit(
+            "database_error",
+            user=user,
+            role=role,
+            reason=reason,
+            error_type=type(e).__name__,
+            outcome="failed",
+        )
+
+        raise RuntimeError(
+            "Unable to execute the reporting request."
+        ) from e
+
     except Exception as e:
         print(
             f"Reporting chatbot error: "
-            f"{type(e).__name__}: {e}"
+            f"{type(e).__name__}"
         )
 
         raise RuntimeError(

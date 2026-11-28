@@ -1,4 +1,6 @@
+from fastapi.responses import JSONResponse
 import os
+import psycopg
 import secrets
 from pathlib import Path
 
@@ -215,6 +217,33 @@ def enforce_concurrency_limit(
     finally:
         release_reporting_slot(user_id)
 
+
+@app.exception_handler(psycopg.Error)
+async def handle_database_error(request: Request, exc: psycopg.Error):
+    if isinstance(exc, psycopg.errors.QueryCanceled):
+        reason = "query_canceled"
+    elif isinstance(exc, psycopg.errors.LockNotAvailable):
+        reason = "lock_unavailable"
+    elif isinstance(exc, psycopg.OperationalError):
+        reason = "database_operational_error"
+    else:
+        reason = "database_error"
+
+    audit(
+        "database_error",
+        user=request.session.get("user"),
+        role=request.session.get("role"),
+        reason=reason,
+        error_type=type(exc).__name__,
+        outcome="failed",
+    )
+
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Database reporting request failed."},
+    )
+
+
 @app.get("/reports/{report_name}")
 def get_report(
     report_name: str,
@@ -268,6 +297,9 @@ def get_report(
             detail="Not authorized to access this report.",
         )
 
+    except psycopg.Error:
+        raise
+
     except Exception:
         audit(
             "report_error",
@@ -301,7 +333,7 @@ def chat(
 )
 
         audit(
-            "chat_success",
+            "chat_response_sent",
             user=user,
             role=role,
             endpoint="/chat",
