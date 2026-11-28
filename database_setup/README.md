@@ -368,6 +368,31 @@ For a teammate starting from scratch, use this order:
 
 | A supposedly restricted table is readable | Inspect existing grants, `PUBLIC` privileges, and role memberships. Re-running this additive script will not revoke access. |
 
+## Customer Data Masking Migration
+
+After setting up the Pagila database and creating the required database roles, apply the customer data masking migration.
+
+Ensure Docker Desktop is running and the Pagila container is started.
+
+From the repository root, execute the following PowerShell command:
+
+```powershell
+Get-Content -Raw .\pagila\migrations\customer_data_masking.sql | docker exec -i pagila psql -U postgres -d pagila -v ON_ERROR_STOP=1
+```
+
+This migration implements:
+
+- Role-specific customer reporting views.
+- Partial email masking for employees and analysts.
+- Full email visibility for managers.
+- Partial phone number masking for all business roles.
+- Exclusion of customer street addresses and postal codes.
+- Restrictions on unauthorized access to raw customer information.
+
+The migration can be applied to an existing Pagila database without deleting its data or rebuilding the Docker container.
+
+After applying the migration, restart the application and verify customer reporting functionality for each business role.
+
 ## Security and maintenance notes
 
 - The AI must select **predefined, parameterized reporting queries**; it must not generate or execute arbitrary SQL.

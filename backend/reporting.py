@@ -51,6 +51,7 @@ REPORT_PERMISSIONS = {
     "category_film_count": ALL_ROLES,
     "film_categories": ALL_ROLES,
     "most_rented_films": ALL_ROLES,
+    "customer_search": ALL_ROLES,
 }
 
 FILM_SORT_OPTIONS = {
@@ -891,6 +892,61 @@ def run_film_categories(role: str, parameters: dict):
     return {
         "film_id": film_id,
         "film_title": film_title,
+        "rows": rows,
+        "returned_count": len(rows),
+    }
+
+# --------------------------------------------------
+# Customer Reporting
+# --------------------------------------------------
+
+def run_customer_search(role: str, parameters: dict):
+    check_permission(role, "customer_search")
+
+    if not isinstance(parameters, dict):
+        raise ValueError("Parameters must be an object")
+
+    if set(parameters) != {"customer_id"}:
+        raise ValueError("Provide a customer ID")
+
+    customer_id = parameters["customer_id"]
+
+    if type(customer_id) is not int or customer_id <= 0:
+        raise ValueError("Invalid customer ID")
+
+    if role == "manager":
+        query = """
+            SELECT
+                customer_id,
+                first_name,
+                last_name,
+                email,
+                masked_phone,
+                store_id,
+                activebool
+            FROM reporting.manager_customers
+            WHERE customer_id = %s
+        """
+
+    else:
+        query = """
+            SELECT
+                customer_id,
+                first_name,
+                last_name,
+                masked_email,
+                masked_phone,
+                store_id,
+                activebool
+            FROM reporting.masked_customers
+            WHERE customer_id = %s
+        """
+
+    rows = execute_report(
+        role, query, (customer_id,)
+    )
+
+    return {
         "rows": rows,
         "returned_count": len(rows),
     }

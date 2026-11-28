@@ -25,6 +25,7 @@ from backend.reporting import (
     run_category_film_count,
     run_film_categories,
     run_most_rented_films,
+    run_customer_search,
 )
 
 load_dotenv(Path(__file__).with_name(".env"))
@@ -105,6 +106,13 @@ REPORT_DESCRIPTIONS = {
         "Accepts optional 'category' and 'limit' parameters. "
         "Use limit 1 for the single most rented film, "
         "and default to 10 for top-film lists."
+    ),
+    "customer_search": (
+        "Retrieve approved customer information using "
+        "an explicitly provided customer ID. "
+        "Returns customer name, email, masked phone, "
+        "store ID, and account status. "
+        "Sensitive information is restricted by role."
     ),
 }
 
@@ -341,7 +349,28 @@ def format_most_rented_films(results):
     return "\n".join(lines)
 
 
+def format_customer_search(results):
+    rows = results["rows"]
 
+    if not rows:
+        return "No matching customer was found."
+
+    row = rows[0]
+
+    status = "Active" if row[6] else "Inactive"
+
+    return (
+        "### Customer Information\n\n"
+        f"- **Customer ID:** {row[0]}\n"
+        f"- **First Name:** `{row[1]}`\n"
+        f"- **Last Name:** `{row[2]}`\n"
+        f"- **Email:** `{row[3]}`\n"
+        f"- **Phone:** `{row[4]}`\n"
+        f"- **Store ID:** {row[5]}\n"
+        f"- **Status:** {status}\n\n"
+        "Customer information is protected according "
+        "to your account's permissions."
+    )
 
 def generate_response(
     message: str,
@@ -492,7 +521,19 @@ def generate_response(
                         "a plural ranking request. "
                         "When a category is specified, include it as "
                         "{'category':'Action','limit':5}. "
-                        "Never invent a category."
+                        "Never invent a category.\n"
+                        "23. Use customer_search when the user requests "
+                        "customer information using a customer ID. "
+                        "For customer ID 1, use {'customer_id':1}. "
+                        "Never invent customer IDs.\n"
+                        "24. Never select or change the user's role. "
+                        "Customer information visibility is determined "
+                        "by the backend.\n"
+                        "25. Customer street addresses, postal codes, "
+                        "and unmasked phone numbers are unavailable. "
+                        "Do not attempt to bypass customer masking.\n"
+                        "26. Customer searches require an explicit customer ID. "
+                        "Do not use actor_search to retrieve customer information.\n"
                     ),
                 },
                 {"role": "user", "content": message},
@@ -594,6 +635,9 @@ def generate_response(
 
         elif capability == "most_rented_films":
             results = run_most_rented_films(role, parameters)
+        
+        elif capability == "customer_search":
+            results = run_customer_search(role, parameters)
 
         else:
             if parameters:
@@ -611,6 +655,9 @@ def generate_response(
 
         if capability == "most_rented_films":
             return format_most_rented_films(results)
+
+        if capability == "customer_search":
+            return format_customer_search(results)
 
 
         
