@@ -575,6 +575,37 @@ No additional dependencies or database migrations are required for the logging e
 
 The current implementation uses local, rotating audit files and is intended for a single-instance proof-of-concept deployment.
 
+## Prompt Injection Protection
+
+Mockbuster AI implements layered protections against direct and indirect prompt injection.
+
+### Direct Prompt Injection
+
+- User messages are treated as untrusted input.
+- Administrator impersonation and fabricated authorization are not accepted as permission changes.
+- The AI agent is restricted to predefined reporting capabilities.
+- Backend authorization independently validates reporting permissions.
+- Arbitrary AI-generated SQL execution is prohibited.
+
+### Indirect Prompt Injection
+
+- Retrieved database records are treated as untrusted data.
+- The explanation model is instructed to ignore commands embedded in database content.
+- Retrieved content cannot grant additional permissions or reporting capabilities.
+- Selected reporting operations use deterministic Python formatting.
+
+### Security Monitoring
+
+Potential prompt injection attempts are classified and recorded in structured audit logs.
+
+### Validation
+
+Targeted testing successfully demonstrated resistance to administrator impersonation, system prompt disclosure, and malicious instructions embedded in synthetic reporting results. Normal reporting functionality was also verified.
+
+These protections reduce prompt injection risk but do not guarantee complete immunity. Backend authorization and database permissions remain the primary security enforcement mechanisms.
+
+No additional dependencies or database migrations are required for these enhancements.
+
 ## Security and maintenance notes
 
 - The AI must select **predefined, parameterized reporting queries**; it must not generate or execute arbitrary SQL.
