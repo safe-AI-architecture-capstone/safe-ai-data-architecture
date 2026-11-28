@@ -16,12 +16,8 @@ REPORT_QUERIES = {
         LIMIT 10
     """,
     "store_revenue": """
-        SELECT i.store_id,
-               ROUND(SUM(p.amount), 2) AS total_revenue
-        FROM public.payment p
-        JOIN public.rental r ON p.rental_id = r.rental_id
-        JOIN public.inventory i ON r.inventory_id = i.inventory_id
-        GROUP BY i.store_id
+        SELECT store_id, total_revenue
+        FROM reporting.store_revenue
         ORDER BY total_revenue DESC
     """,
     "film_availability": """
@@ -368,9 +364,9 @@ def run_film_search(role: str, filters: dict):
         params
     )[0][0]
 
-    # Retrieve only the requested page
+    # Retrieve only the columns necessary for film listings
     query = f"""
-        SELECT {FILM_COLUMNS}
+        SELECT film_id, title, release_year
         FROM public.film
         {where_clause}
         ORDER BY {FILM_SORT_OPTIONS[sort_by]}

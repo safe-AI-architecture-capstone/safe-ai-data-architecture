@@ -393,6 +393,30 @@ The migration can be applied to an existing Pagila database without deleting its
 
 After applying the migration, restart the application and verify customer reporting functionality for each business role.
 
+## Database Security Migrations
+
+The project implements sensitive data masking and data minimization through PostgreSQL views, role-based permissions, and column-level access restrictions.
+
+After initializing the Pagila database and configuring the required database roles and existing reporting views, execute the following migrations in order from the repository root using PowerShell.
+
+### 1. Sensitive Data Masking
+
+```powershell
+Get-Content -Raw .\pagila\migrations\customer_data_masking.sql |
+    docker exec -i pagila psql -U postgres -d pagila -v ON_ERROR_STOP=1
+```
+
+### 2. Data Minimization
+
+```powershell
+Get-Content -Raw .\pagila\migrations\data_minimization.sql |
+    docker exec -i pagila psql -U postgres -d pagila -v ON_ERROR_STOP=1
+```
+
+These migrations restrict access to sensitive information, remove unnecessary database permissions, and limit reporting access to approved tables, views, and columns.
+
+Verify that each migration completes successfully before launching the application. Existing database volumes do not need to be deleted.
+
 ## Security and maintenance notes
 
 - The AI must select **predefined, parameterized reporting queries**; it must not generate or execute arbitrary SQL.

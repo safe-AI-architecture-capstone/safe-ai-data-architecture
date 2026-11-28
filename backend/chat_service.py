@@ -290,10 +290,10 @@ def format_film_page(results, capability="film_search"):
         heading = (
             f"**{results['category_name']} movies**\n\n"
         )
-        year_index = 2
     else:
         heading = ""
-        year_index = 3
+
+    year_index = 2
 
     lines = [
         heading,
