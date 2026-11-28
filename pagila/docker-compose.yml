@@ -5,6 +5,9 @@ services:
   pagila:
     build: .
     container_name: pagila
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 128
     environment:
       POSTGRES_PASSWORD: 123456
       POSTGRES_USER: postgres
@@ -26,6 +29,9 @@ services:
     container_name: pgadmin4
     image: dpage/pgadmin4
     restart: always
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 64
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@admin.com
       PGADMIN_DEFAULT_PASSWORD: root

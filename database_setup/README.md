@@ -445,6 +445,88 @@ Get-Content -Raw .\pagila\migrations\least_privilege.sql |
 
 Database permission audits, adversarial testing, and application regression testing confirmed that unauthorized operations were blocked in the tested scenarios while legitimate authentication and reporting functionality remained operational.
 
+## Applying Operational Security Updates
+
+Team members with an existing local Mockbuster installation must complete the following steps to apply the latest operational security controls.
+
+### 1. Update the local repository
+
+Stop the running FastAPI application.
+
+Open GitHub Desktop, fetch the latest changes, and pull the updated project branch containing the operational security controls.
+
+### 2. Start Docker Desktop
+
+Ensure Docker Desktop is running and configured to use Linux containers.
+
+### 3. Apply Docker resource restrictions
+
+Open PowerShell from the repository root and execute:
+
+```powershell
+docker compose -f .\pagila\docker-compose.yml config --quiet
+docker compose -f .\pagila\docker-compose.yml up -d
+```
+
+Do not delete the existing database volume.
+
+### 4. Apply database migrations
+
+The existing PostgreSQL database must contain the required application roles, schemas, and reporting views.
+
+Execute the operational security migrations:
+
+```powershell
+Get-Content -Raw .\pagila\migrations\query_complexity.sql | docker exec -i pagila psql -U postgres -d pagila -v ON_ERROR_STOP=1
+```
+
+```powershell
+Get-Content -Raw .\pagila\migrations\connection_limits.sql | docker exec -i pagila psql -U postgres -d pagila -v ON_ERROR_STOP=1
+```
+
+These migrations must be applied manually to existing database installations.
+
+### 5. Verify Docker resource restrictions
+
+```powershell
+docker stats --no-stream
+```
+
+Expected memory limits:
+
+- PostgreSQL: 1 GiB
+- pgAdmin: 512 MiB
+
+Verify database availability:
+
+```powershell
+docker exec pagila pg_isready -U postgres -d pagila
+```
+
+### 6. Update Python dependencies
+
+Activate the project's virtual environment and execute:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Ensure the required database credentials, API credentials, and session secret are configured locally. Do not commit private credentials to GitHub.
+
+### 7. Launch Mockbuster
+
+From the repository root, execute:
+
+```powershell
+python -m uvicorn backend.main:app
+```
+
+Navigate to:
+
+http://127.0.0.1:8000
+
+Log in using an authorized application account and verify that normal reporting operations remain functional.
+
 ## Security and maintenance notes
 
 - The AI must select **predefined, parameterized reporting queries**; it must not generate or execute arbitrary SQL.
