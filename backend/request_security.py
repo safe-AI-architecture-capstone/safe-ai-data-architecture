@@ -12,10 +12,14 @@ LOCK = threading.RLock()
 # Single-process development storage.
 REQUEST_HISTORY = defaultdict(deque)
 REPORT_CONTEXT = {}
+ACTIVE_REQUESTS = {}
 
 MAX_REQUESTS = 20
 WINDOW_SECONDS = 60
 CONTEXT_TTL_SECONDS = 1800
+
+MAX_CONCURRENT_PER_USER = 2
+MAX_CONCURRENT_GLOBAL = 5
 
 LOG_DIR = Path(__file__).resolve().parent / "logs"
 LOG_DIR.mkdir(exist_ok=True)
@@ -45,10 +49,10 @@ def audit(event, user=None, role=None, **details):
 
 
 def check_rate_limit(user_id):
-    now = time.monotonic()
     key = str(user_id)
 
     with LOCK:
+        now = time.monotonic()
         history = REQUEST_HISTORY[key]
 
         while history and now - history[0] >= WINDOW_SECONDS:
@@ -64,6 +68,34 @@ def check_rate_limit(user_id):
         history.append(now)
         return True, 0
 
+def acquire_reporting_slot(user_id):
+    key = str(user_id)
+
+    with LOCK:
+        user_active = ACTIVE_REQUESTS.get(key, 0)
+        total_active = sum(ACTIVE_REQUESTS.values())
+
+        if user_active >= MAX_CONCURRENT_PER_USER:
+            return False, "per_user_limit"
+
+        if total_active >= MAX_CONCURRENT_GLOBAL:
+            return False, "global_limit"
+
+        ACTIVE_REQUESTS[key] = user_active + 1
+
+        return True, None
+
+
+def release_reporting_slot(user_id):
+    key = str(user_id)
+
+    with LOCK:
+        user_active = ACTIVE_REQUESTS.get(key, 0)
+
+        if user_active <= 1:
+            ACTIVE_REQUESTS.pop(key, None)
+        else:
+            ACTIVE_REQUESTS[key] = user_active - 1
 
 def save_context(session_id, role, parameters):
     now = time.monotonic()

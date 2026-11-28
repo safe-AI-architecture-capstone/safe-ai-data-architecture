@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).with_name(".env"), override=True)
 
 ALLOWED_ROLES = {"manager", "employee", "analyst"}
+MAX_RESULT_ROWS = 100
 
 
 def execute_report(role: str, query: str, params=None):
@@ -37,4 +38,12 @@ def execute_report(role: str, query: str, params=None):
                 cur.execute(f"SET LOCAL ROLE {role}")
                 cur.execute("SET LOCAL statement_timeout = '5000ms'")
                 cur.execute(query, params)
-                return cur.fetchall()
+
+                rows = cur.fetchmany(MAX_RESULT_ROWS + 1)
+
+                if len(rows) > MAX_RESULT_ROWS:
+                    raise ValueError(
+                        "Query exceeded the maximum permitted result size"
+                    )
+
+                return rows

@@ -17,6 +17,8 @@ from backend.request_security import (
     audit,
     check_rate_limit,
     clear_context,
+    acquire_reporting_slot,
+    release_reporting_slot,
 )
 
 # Load API key from .env
@@ -181,12 +183,46 @@ def enforce_rate_limit(request: Request):
             headers={"Retry-After": str(retry_after)},
         )
 
+def enforce_concurrency_limit(
+    request: Request,
+    _rate_limit: None = Depends(enforce_rate_limit),
+):
+    user_id = request.session.get("user_id")
+    user = request.session.get("user")
+    role = request.session.get("role")
+
+    allowed, reason = acquire_reporting_slot(user_id)
+
+    if not allowed:
+        audit(
+            "concurrency_limit_exceeded",
+            user=user,
+            role=role,
+            endpoint=request.url.path,
+            reason=reason,
+        )
+
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Too many active reporting requests. "
+                "Please try again shortly."
+            ),
+        )
+
+    try:
+        yield
+    finally:
+        release_reporting_slot(user_id)
+
 @app.get("/reports/{report_name}")
 def get_report(
     report_name: str,
     request: Request,
     role: str = Depends(require_role),
-    _rate_limit: None = Depends(enforce_rate_limit),
+    _concurrency_limit: None = Depends(
+        enforce_concurrency_limit
+    ),
 ):
     user = request.session.get("user")
 
@@ -252,7 +288,9 @@ def chat(
     request: Request,
     user: str = Depends(require_login),
     role: str = Depends(require_role),
-    _rate_limit: None = Depends(enforce_rate_limit),
+    _concurrency_limit: None = Depends(
+        enforce_concurrency_limit
+    ),
 ):
     try:
         answer = generate_response(

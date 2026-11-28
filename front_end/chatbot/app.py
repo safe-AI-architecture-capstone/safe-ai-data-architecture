@@ -31,6 +31,20 @@ def respond(message, history, request: gr.Request):
         if response.status_code == 403:
             return "You are not authorized to access this report."
 
+        if response.status_code == 429:
+            retry_after = response.headers.get("Retry-After", "60")
+
+            return (
+                "You have exceeded the reporting request limit. "
+                f"Please try again in {retry_after} seconds."
+            )
+
+        if response.status_code == 503:
+            return (
+                "The reporting system is currently busy. "
+                "Please try again shortly."
+            )
+
         response.raise_for_status()
 
         return response.json()["response"]

@@ -417,6 +417,34 @@ These migrations restrict access to sensitive information, remove unnecessary da
 
 Verify that each migration completes successfully before launching the application. Existing database volumes do not need to be deleted.
 
+## Least Privilege
+
+The application enforces the principle of least privilege through restricted PostgreSQL roles, explicit role switching, and read-only transactions.
+
+### Security Controls
+
+- Dedicated `reporting_agent` account with no automatic inheritance of business role privileges.
+- Role-based access control for Manager, Employee, and Analyst.
+- Read-only transactions and predefined, parameterized SQL queries.
+- Restricted INSERT, UPDATE, DELETE, and TRUNCATE operations.
+- Restricted schema modification and temporary table creation.
+- Restricted execution of privileged functions, including `rewards_report`.
+- Separation of authentication and reporting database permissions.
+- Five-second database connection and SQL statement timeouts.
+
+### Database Migration
+
+After applying the sensitive data masking and data minimization migrations, execute the following from the repository root:
+
+```powershell
+Get-Content -Raw .\pagila\migrations\least_privilege.sql |
+    docker exec -i pagila psql -U postgres -d pagila -v ON_ERROR_STOP=1
+```
+
+### Validation
+
+Database permission audits, adversarial testing, and application regression testing confirmed that unauthorized operations were blocked in the tested scenarios while legitimate authentication and reporting functionality remained operational.
+
 ## Security and maintenance notes
 
 - The AI must select **predefined, parameterized reporting queries**; it must not generate or execute arbitrary SQL.
