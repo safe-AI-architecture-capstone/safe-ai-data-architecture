@@ -606,6 +606,52 @@ These protections reduce prompt injection risk but do not guarantee complete imm
 
 No additional dependencies or database migrations are required for these enhancements.
 
+## Security Monitoring Dashboard
+
+Mockbuster AI includes a standalone security monitoring dashboard built with Streamlit. The dashboard reads existing structured audit logs from `backend/logs/audit.jsonl` and its rotated log files.
+
+### Features
+
+- Total recorded audit events.
+- Successful and denied reporting operations.
+- Suspicious activity and threat categories.
+- Rate limiting and concurrency violations.
+- Activity visualization by event type, role, and date.
+- Recent audit events with interactive filtering.
+
+### Launch Instructions
+
+Activate the project's virtual environment and install the required dependencies:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+From the project root, launch the dashboard:
+
+```powershell
+python -m streamlit run monitoring/dashboard.py --server.address 127.0.0.1 --server.port 8501 --browser.gatherUsageStats false
+```
+
+Access the dashboard at http://127.0.0.1:8501.
+
+Select **Refresh Dashboard** to display newly recorded audit events. Press `Ctrl+C` in the terminal to shut down the dashboard.
+
+### Service Ports
+
+| Service | Host Port |
+|---|---|
+| FastAPI and Gradio | 8000 |
+| PostgreSQL | 5433 |
+| pgAdmin | 5050 |
+| Streamlit Monitoring | 8501 |
+
+### Security and Operational Considerations
+
+The dashboard operates independently of the main application and reads audit logs without modifying them. It does not require direct database access or an AI API connection.
+
+The dashboard is intended for local administrative monitoring and proof-of-concept demonstrations. It uses manual refresh and does not implement separate authentication or automated security alerts.
+
 ## Security and maintenance notes
 
 - The AI must select **predefined, parameterized reporting queries**; it must not generate or execute arbitrary SQL.
