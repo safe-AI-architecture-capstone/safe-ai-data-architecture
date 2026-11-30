@@ -32,3 +32,6 @@ pgadmin/pgadmin_pass
 Thumbs.db
 
 backend/logs/
+
+# Legacy pgAdmin credentials
+/pagila/pgadmin/pgadmin_pass
