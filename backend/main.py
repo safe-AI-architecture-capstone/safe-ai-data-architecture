@@ -30,6 +30,16 @@ load_dotenv(Path(__file__).with_name(".env"))
 
 app = FastAPI()
 
+from threading import Lock
+
+active_sessions: set[str] = set()
+session_lock = Lock()
+
+
+def is_session_active(session_id):
+    with session_lock:
+        return session_id in active_sessions
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = PROJECT_ROOT / "front_end"
@@ -89,11 +99,21 @@ def login(data: LoginRequest, request: Request):
 
     # Clear any previous reporting context
     old_session_id = request.session.get("session_id")
+
     if old_session_id:
+        with session_lock:
+            active_sessions.discard(old_session_id)
+
         clear_context(old_session_id)
 
     request.session.clear()
-    request.session["session_id"] = secrets.token_urlsafe(32)
+
+    session_id = secrets.token_urlsafe(32)
+
+    with session_lock:
+        active_sessions.add(session_id)
+
+    request.session["session_id"] = session_id
 
     request.session["user"] = user["username"]
     request.session["user_id"] = user["user_id"]
@@ -118,9 +138,11 @@ def logout(request: Request):
     session_id = request.session.get("session_id")
 
     if session_id:
+        with session_lock:
+            active_sessions.discard(session_id)
+
         clear_context(session_id)
 
-    # Record logout before clearing the session
     audit(
         "logout",
         user=request.session.get("user"),
@@ -134,8 +156,18 @@ def logout(request: Request):
 
 def require_login(request: Request):
     user = request.session.get("user")
+    session_id = request.session.get("session_id")
 
-    if not user:
+    if not user or not is_session_active(session_id):
+        audit(
+            "authentication_denied",
+            user=user,
+            reason="invalid_or_revoked_session",
+            endpoint=request.url.path,
+        )
+
+        request.session.clear()
+
         raise HTTPException(
             status_code=401,
             detail="Authentication required."
@@ -373,7 +405,13 @@ from front_end.chatbot.app import demo
 
 
 def authenticated_user(request: Request):
-    return request.session.get("user")
+    session_id = request.session.get("session_id")
+    user = request.session.get("user")
+
+    if not user or not is_session_active(session_id):
+        return None
+
+    return user
 
 
 app = gr.mount_gradio_app(
